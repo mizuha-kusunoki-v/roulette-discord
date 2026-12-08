@@ -5,7 +5,12 @@
 出現順の番号に置き換えて比べる。
 
 旧実装の場所は環境変数 LEGACY_API_DIR で指定する。
-未指定なら <repo>/roulette-app-v2/vtuber-roulette-api を探し、なければ skip する。
+未指定なら次の順に探し、どれもなければ skip する。
+  1. <repo>/../roulette-app_new/vtuber-roulette-api  (配信用アプリの作業フォルダ)
+  2. <repo>/roulette-app-v2/vtuber-roulette-api      (このリポジトリ内に置いた複製)
+
+配信用アプリの抽選ルールを変えたら、ここでこのテストを流して食い違いがないか確かめる。
+配信用アプリ側の主催の初期値 (draw_config.INITIAL_ORGANIZER) は、比べるときは無効にする。
 """
 
 import importlib
@@ -26,9 +31,22 @@ from roulette_core import (
 )
 
 REPO = Path(__file__).resolve().parents[1]
-LEGACY_DIR = Path(
-    os.environ.get("LEGACY_API_DIR", REPO / "roulette-app-v2" / "vtuber-roulette-api")
-)
+
+
+def _find_legacy_dir() -> Path:
+    if os.environ.get("LEGACY_API_DIR"):
+        return Path(os.environ["LEGACY_API_DIR"])
+    candidates = [
+        REPO.parent / "roulette-app_new" / "vtuber-roulette-api",
+        REPO / "roulette-app-v2" / "vtuber-roulette-api",
+    ]
+    for path in candidates:
+        if (path / "roulette" / "router.py").exists():
+            return path
+    return candidates[0]
+
+
+LEGACY_DIR = _find_legacy_dir()
 
 pytestmark = pytest.mark.skipif(
     not (LEGACY_DIR / "roulette" / "router.py").exists(),
@@ -109,6 +127,8 @@ def load_legacy():
         }
     finally:
         sys.path.remove(str(LEGACY_DIR))
+    # 主催の初期値 (配信用アプリだけの設定) は、比べるときは使わない
+    mods["roulette.logic"].INITIAL_ORGANIZER = ""
     return mods
 
 
@@ -268,6 +288,7 @@ class Normalizer:
 
 @pytest.fixture(scope="module")
 def legacy_mods():
+    print(f"\nlegacy API: {LEGACY_DIR}")
     return load_legacy()
 
 

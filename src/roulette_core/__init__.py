@@ -19,7 +19,7 @@ from .roulette import (
     REASON_PREV_ROUND,
     REASON_RANDOM,
     RouletteEngine,
-    compute_matchup_key,
+    compute_team_pair_keys,
     get_team_slots,
     sanitize_names,
 )
@@ -42,7 +42,7 @@ __all__ = [
     "RouletteError",
     "RouletteResult",
     "RouletteState",
-    "compute_matchup_key",
+    "compute_team_pair_keys",
     "get_team_slots",
     "pick_restriction_item",
     "sanitize_names",
