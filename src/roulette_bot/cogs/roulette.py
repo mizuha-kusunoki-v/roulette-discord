@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import TYPE_CHECKING, List
 
 import discord
@@ -9,18 +11,28 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..checks import ensure_allowed_guild, operator_only
+from ..draw_display import draw_embed, selected_mentions
 from ..session import GuildSession, JoinResult
-from ..ui import EMBED_COLOR, list_embeds, mention, reply, truncate
+from ..ui import EMBED_COLOR, NO_MENTIONS, list_embeds, mention, reply, truncate
 from ..views import ConfirmView, JoinPanelView, panel_embed
 
 if TYPE_CHECKING:
     from ..bot import RouletteBot
 
+log = logging.getLogger(__name__)
+
+# Discord 版は主催なしの 2対2 だけを使う
+DRAW_MODE = "standard_4"
+
+# 演出でメッセージを書き換える間隔 (秒)。Discord のレート制限に配慮して 1 秒以上にする。
+REVEAL_INTERVAL = 1.2
+
 
 class RouletteCog(commands.GroupCog, group_name="roulette", group_description="チーム対戦メンバー抽選"):
-    def __init__(self, bot: "RouletteBot"):
+    def __init__(self, bot: "RouletteBot", *, reveal_interval: float = REVEAL_INTERVAL):
         self.bot = bot
         self.m = bot.messages
+        self.reveal_interval = reveal_interval
         super().__init__()
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -185,6 +197,53 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
         )
         await reply(interaction, embed=embed)
 
+    # ── 抽選 (操作者) ──────────────────────────────────────────────────────────
+
+    @app_commands.command(name="抽選", description="参加者から 2対2 のチームを抽選します (操作者)")
+    @operator_only()
+    async def draw(self, interaction: discord.Interaction):
+        session = await self._session(interaction)
+        async with session.exclusive():
+            # 抽選と記録はロックの中で一度に行う。演出はその後で、ロックの外で行う。
+            async with session.transaction():
+                result = session.roulette.draw(DRAW_MODE)
+                session.roulette.presentation_complete(session.roulette.state.round_id)
+            state = session.roulette.state
+            reasons = dict(state.last_selection_reasons)
+            reveal_order = list(state.spin_order)
+            selected = list(state.last_players)
+            number, count = len(state.history), len(state.participants)
+
+            def embed(revealed) -> discord.Embed:
+                return draw_embed(
+                    session, self.m, result, reasons, revealed,
+                    number=number, participant_count=count,
+                )
+
+            await interaction.response.send_message(embed=embed(set()), allowed_mentions=NO_MENTIONS)
+            await self._reveal(interaction, reveal_order, embed)
+
+        if self.bot.settings.mention_selected:
+            content, allowed = selected_mentions(self.m, selected)
+            await interaction.followup.send(content, allowed_mentions=allowed)
+
+    async def _reveal(self, interaction: discord.Interaction, order: List[str], embed) -> None:
+        """1人ずつ名前を出していく。書き換えに失敗したら、最終結果だけを出す。"""
+        revealed: set[str] = set()
+        for player in order:
+            await asyncio.sleep(self.reveal_interval)
+            revealed.add(player)
+            try:
+                await interaction.edit_original_response(embed=embed(revealed))
+            except discord.HTTPException:
+                log.warning("演出の書き換えに失敗しました", exc_info=True)
+                break
+        if len(revealed) < len(order):
+            try:
+                await interaction.edit_original_response(embed=embed(set(order)))
+            except discord.HTTPException:
+                await interaction.followup.send(embed=embed(set(order)), allowed_mentions=NO_MENTIONS)
+
     # ── 開催 (操作者) ──────────────────────────────────────────────────────────
 
     @app_commands.command(name="新規開催", description="参加者と抽選の記録を消して、新しい開催を始めます (操作者)")
@@ -194,6 +253,7 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
 
         async def confirmed(button_interaction: discord.Interaction) -> None:
             async with session.transaction():
+                session.ensure_not_busy()
                 session.new_session()
             await button_interaction.response.edit_message(content=self.m.new_session_done, view=None)
             await button_interaction.followup.send(

@@ -14,6 +14,10 @@ from roulette_core import RestrictionEngine, RouletteEngine
 from .store import GuildData, Store
 
 
+class SessionBusy(Exception):
+    """抽選の演出中など、同時に行えない操作が進行中。"""
+
+
 class JoinResult(enum.Enum):
     JOINED = "joined"
     ALREADY = "already"
@@ -42,6 +46,9 @@ class GuildSession:
         self.participant_limit = participant_limit
         self.lock = asyncio.Lock()
         self.rng = rng or random.Random()
+        # 抽選の演出中は True。演出は数秒かかるのでロックは持たず、このフラグで
+        # 抽選・履歴削除・新規開催の二重実行を防ぐ。参加・退出は止めない。
+        self.busy = False
         self._load(data)
 
     def _load(self, data: GuildData) -> None:
@@ -72,6 +79,21 @@ class GuildSession:
             except BaseException:
                 self._load(backup)
                 raise
+
+    def ensure_not_busy(self) -> None:
+        if self.busy:
+            raise SessionBusy()
+
+    @asynccontextmanager
+    async def exclusive(self) -> AsyncIterator["GuildSession"]:
+        """演出など、ほかの排他操作と重ねてはいけない処理を囲む。"""
+        # 確認と設定の間に await を挟まないので、asyncio では競合しない
+        self.ensure_not_busy()
+        self.busy = True
+        try:
+            yield self
+        finally:
+            self.busy = False
 
     # ── 表示名 ─────────────────────────────────────────────────────────────────
 

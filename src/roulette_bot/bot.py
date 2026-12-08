@@ -14,7 +14,7 @@ from .checks import GuildNotAllowed, NotOperator
 from .cogs.roulette import RouletteCog
 from .config import Settings
 from .messages import get_messages
-from .session import SessionManager
+from .session import SessionBusy, SessionManager
 from .store import Store
 from .ui import reply
 from .views import JoinPanelView
@@ -95,6 +95,8 @@ class RouletteBot(commands.Bot):
             text = m.guild_not_allowed if interaction.guild_id else m.guild_only
         elif isinstance(error, NotOperator):
             text = m.not_operator
+        elif isinstance(error, SessionBusy):
+            text = m.busy_drawing
         elif isinstance(error, RouletteError):
             text = m.core_error(error.message)
         else:

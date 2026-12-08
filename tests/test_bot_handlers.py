@@ -42,7 +42,12 @@ class FakeFollowup:
 
 def interaction(bot, user_id, name="user", guild_id=GUILD, is_bot=False):
     log = []
+
+    async def edit_original_response(**kw):
+        log.append(("edit_original", kw.get("content"), kw))
+
     it = SimpleNamespace(
+        edit_original_response=edit_original_response,
         client=bot,
         guild_id=guild_id,
         user=SimpleNamespace(id=user_id, display_name=name, bot=is_bot),
@@ -62,7 +67,7 @@ def env(tmp_path):
     async def make():
         bot = RouletteBot(Settings(token="x", guild_ids=(GUILD,), owner_ids=frozenset({OWNER}), data_dir=tmp_path))
         await bot.store.open()
-        cog = RouletteCog(bot)
+        cog = RouletteCog(bot, reveal_interval=0)
         return bot, cog
 
     loop = asyncio.new_event_loop()

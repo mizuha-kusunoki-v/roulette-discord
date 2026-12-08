@@ -67,6 +67,22 @@ class Messages:
     confirm_timeout = "時間切れのため、操作を取り消しました。"
     confirm_not_yours = "この確認は、コマンドを実行した人だけが操作できます。"
 
+    # ── 抽選 ───────────────────────────────────────────────────────────────────
+    busy_drawing = "抽選の演出中です。終わってからもう一度試してください。"
+    draw_title_spinning = "抽選中…"
+    draw_title_result = "抽選結果"
+    draw_pending_slot = "？？？"
+    draw_footer = "第 {number} 回 ・ 参加者 {count} 人"
+    draw_mention = "選ばれた人: {mentions}"
+    # 選ばれた理由 (コアの理由コード → 表示)。空文字なら表示しない。
+    reason_labels = {
+        "manual_check": "指定",
+        "miss_3": "連続落選",
+        "median_gap": "参加回数が少ない",
+        "random": "",
+        "exception_prev_round": "前回から補充",
+    }
+
     # ── コアのエラー文 → 利用者向けの文 ───────────────────────────────────────
     core_errors = {
         "not enough eligible participants": "抽選できる参加者が足りません。参加者を増やすか、除外を見直してください。",
