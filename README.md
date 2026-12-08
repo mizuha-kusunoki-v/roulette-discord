@@ -178,7 +178,7 @@ docker compose start
 4. 残りからランダム
 5. それでも足りないときだけ、前回選ばれた人から補充
 
-同じ組み合わせが過去に出ていると、出た回数に応じて引き直します (最大10回)。
+同じチームの組み合わせ (同じ2人が同じチームになること。相手チームは問わない) が過去に出ていると、出た回数に応じて引き直します (最大10回)。強制とチーム指定ですべての枠が埋まっているときは、引き直しません。
 
 ## 7. メンションについて
 
@@ -230,10 +230,15 @@ python -m venv .venv
 
 `tests/test_legacy_parity.py` は、同じシードと同じ操作列を旧実装とコアの両方に与え、応答と状態が一致することを確かめます。旧実装がなければ skip されます。
 
+**配信版の抽選ルールを変えたら、このテストを流してください。** 食い違いがあれば失敗するので、同じ変更を `roulette_core` にも入れます。
+比べる相手は、`LEGACY_API_DIR` → `../roulette-app_new/vtuber-roulette-api` (配信版の作業フォルダ) → `./roulette-app-v2/vtuber-roulette-api` (このリポジトリ直下の複製) の順に探します。どれを使ったかは `-s` を付けると表示されます。
+配信版の主催の初期値 (`draw_config.INITIAL_ORGANIZER`) は、比べるときは無効にします。
+
 ```bash
-git clone https://github.com/mizuha-kusunoki-v/roulette-app-v2.git   # リポジトリ直下に置けば LEGACY_API_DIR は不要
-LEGACY_API_DIR=path/to/roulette-app-v2/vtuber-roulette-api PARITY_SCENARIOS=5000 .venv/bin/pytest tests/test_legacy_parity.py
+LEGACY_API_DIR=path/to/roulette-app-v2/vtuber-roulette-api PARITY_SCENARIOS=5000 .venv/bin/pytest -s tests/test_legacy_parity.py
 ```
+
+直下の複製を使う場合は、配信版で実際に使っているブランチに合わせておいてください (`git -C roulette-app-v2 pull`)。
 
 ## 秘密情報について
 

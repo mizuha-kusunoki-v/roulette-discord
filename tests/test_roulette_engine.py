@@ -8,7 +8,7 @@ from roulette_core import (
     RouletteEngine,
     RouletteError,
     RouletteState,
-    compute_matchup_key,
+    compute_team_pair_keys,
 )
 
 
@@ -202,7 +202,7 @@ def test_repeated_matchup_accepted_when_roll_succeeds():
     e = _four_player_engine_with_one_previous_draw(rng)
     e.draw("standard_4")
     assert rng.random_calls == 1  # 1/(1+1)=0.5 > 0.1 なので1回で採用
-    assert e.state.pair_counts == {"a|b||c|d": 2}
+    assert e.state.pair_counts == {"a|b": 2, "c|d": 2}
 
 
 def test_repeated_matchup_forced_after_max_retries():
@@ -213,14 +213,69 @@ def test_repeated_matchup_forced_after_max_retries():
     assert len(e.state.history) == 2
 
 
-def test_matchup_key_ignores_team_and_player_order():
+def test_team_pair_keys_ignore_player_order():
     from roulette_core import ResultTeam, RouletteResult
 
     r1 = RouletteResult(kind="standard_4", teams=[
         ResultTeam(label="A", players=["b", "a"]), ResultTeam(label="B", players=["c", "d"])])
     r2 = RouletteResult(kind="standard_4", teams=[
         ResultTeam(label="A", players=["d", "c"]), ResultTeam(label="B", players=["a", "b"])])
-    assert compute_matchup_key(r1) == compute_matchup_key(r2) == "a|b||c|d"
+    assert compute_team_pair_keys(r1) == ["a|b", "c|d"]
+    assert sorted(compute_team_pair_keys(r2)) == ["a|b", "c|d"]
+
+
+def test_team_pair_keys_include_organizer_and_skip_solo_teams():
+    from roulette_core import ResultTeam, RouletteResult
+
+    r = RouletteResult(kind="standard_3", teams=[
+        ResultTeam(label="A", players=["host", "x"]), ResultTeam(label="B", players=["y"])])
+    assert compute_team_pair_keys(r) == ["host|x"]
+
+
+def test_same_teammates_against_different_opponents_count_as_repeat():
+    # チームの相手が変わっても、同じ2人が組んだら重複として数える
+    rng = ScriptedRng([0.99])
+    e = make_engine(list("abcdef"), rng=rng)
+    e.set_excluded_players(["e", "f"])
+    e.draw("standard_4")  # a|b vs c|d
+    e.presentation_complete(e.state.round_id)
+    e.set_excluded_players([])
+    e.set_forced_players(["a", "b", "e", "f"], {"a": "A", "b": "A", "e": "B", "f": "B"})
+    rng.random_calls = 0
+    e.draw("standard_4")  # a|b vs e|f (全枠固定なので、やり直さない)
+    assert teams(e) == [["a", "b"], ["e", "f"]]
+    assert rng.random_calls == 0
+    assert e.state.pair_counts == {"a|b": 2, "c|d": 1, "e|f": 1}
+
+
+def test_all_slots_fixed_by_forced_teams_skips_retry():
+    rng = ScriptedRng([0.99])
+    e = _four_player_engine_with_one_previous_draw(rng)
+    e.set_forced_players(list("abcd"), {"a": "A", "b": "A", "c": "B", "d": "B"})
+    e.draw("standard_4")
+    assert rng.random_calls == 0  # 重複しているが、全枠固定なので乱数を引かない
+    assert e.state.pair_counts == {"a|b": 2, "c|d": 2}
+
+
+def test_partially_fixed_forced_teams_still_retry():
+    rng = ScriptedRng([0.99])
+    e = _four_player_engine_with_one_previous_draw(rng)
+    e.set_forced_players(["a", "b"], {"a": "A", "b": "A"})
+    e.draw("standard_4")
+    assert rng.random_calls == 10
+
+
+def test_legacy_pair_count_keys_are_recomputed_on_load():
+    e, _ = _three_draws()
+    saved = e.state.model_copy(deep=True)
+    saved.pair_counts = {"a|b||c|d": 1, "a|b||e|f": 1, "c|d||e|f": 1}
+    loaded = RouletteEngine(RouletteState.model_validate_json(saved.model_dump_json()))
+    assert loaded.state.pair_counts == {"a|b": 2, "c|d": 2, "e|f": 2}
+
+
+def test_current_pair_count_keys_are_kept_on_load():
+    state = RouletteState(pair_counts={"a|b": 5})
+    assert RouletteEngine(state).state.pair_counts == {"a|b": 5}
 
 
 # ── 履歴削除後の再計算 ───────────────────────────────────────────────────────
@@ -251,7 +306,7 @@ def test_delete_middle_history_recalculates():
     assert [r.round_id for r in s.history] == [ids[0], ids[2]]
     assert s.participation_counts == {"a": 1, "b": 1, "c": 2, "d": 2, "e": 1, "f": 1}
     assert s.miss_counts == {"a": 1, "b": 1, "c": 0, "d": 0, "e": 0, "f": 0}
-    assert s.pair_counts == {"a|b||c|d": 1, "c|d||e|f": 1}
+    assert s.pair_counts == {"a|b": 1, "c|d": 2, "e|f": 1}
     assert s.last_players == list("cdef")
     assert s.prev_players == list("abcd")
     assert s.round_id == ids[2]

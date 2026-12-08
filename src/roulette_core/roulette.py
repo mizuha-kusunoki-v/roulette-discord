@@ -66,10 +66,21 @@ def get_team_slots(mode: DrawMode) -> Tuple[int, int]:
     return 1, 1
 
 
-def compute_matchup_key(result: RouletteResult) -> str:
-    """チーム構成をチーム順不問・選手順不問のキーに変換する。"""
-    team_keys = sorted("|".join(sorted(team.players)) for team in result.teams)
-    return "||".join(team_keys)
+def compute_team_pair_keys(result: RouletteResult) -> List[str]:
+    """各チームの同チーム組み合わせキーを返す (2人以上のチームのみ、選手順不問)。
+
+    主催がいるチームは、主催も含めた組み合わせになる (旧実装と同じ)。
+    """
+    return [
+        "|".join(sorted(team.players))
+        for team in result.teams
+        if len(team.players) >= 2
+    ]
+
+
+def _is_legacy_pair_key(key: str) -> bool:
+    """以前の形式 (対戦全体を1つにした "a|b||c|d") のキーか。"""
+    return "||" in key
 
 
 def _now_iso() -> str:
@@ -108,6 +119,17 @@ class RouletteEngine:
         self.participant_limit = participant_limit
         self._clock = clock
         self._new_id = id_factory
+
+        # 以前の形式のペア回数で保存された状態は、履歴から数え直す
+        if any(_is_legacy_pair_key(k) for k in self.state.pair_counts):
+            self._recompute_pair_counts()
+
+    def _recompute_pair_counts(self) -> None:
+        counts: Dict[str, int] = {}
+        for rec in self.state.history:
+            for k in compute_team_pair_keys(rec.result):
+                counts[k] = counts.get(k, 0) + 1
+        self.state.pair_counts = counts
 
     # ── 状態のリセット ─────────────────────────────────────────────────────────
 
@@ -305,12 +327,9 @@ class RouletteEngine:
         if s.organizer_mode == "double" and len(self.active_organizers()) < 2:
             raise RouletteError("two organizers are required")
 
-    def validate_forced_counts(self, mode: DrawMode) -> None:
-        """手動強制の人数が、チームごとの枠と全体の枠に収まっているか確かめる。"""
+    def _forced_team_counts(self) -> Tuple[List[str], int, int]:
+        """有効な手動強制プレイヤーと、チームA・B指定の人数を返す。"""
         s = self.state
-        team_a_slots, team_b_slots = get_team_slots(mode)
-        total_slots = team_a_slots + team_b_slots
-
         organizers = self.organizer_set()
         effective_forced = [
             p for p in s.forced_players if p in s.participants and p not in organizers
@@ -321,6 +340,13 @@ class RouletteEngine:
         team_b_forced_count = sum(
             1 for p in effective_forced if s.forced_player_teams.get(p) == "B"
         )
+        return effective_forced, team_a_forced_count, team_b_forced_count
+
+    def validate_forced_counts(self, mode: DrawMode) -> None:
+        """手動強制の人数が、チームごとの枠と全体の枠に収まっているか確かめる。"""
+        team_a_slots, team_b_slots = get_team_slots(mode)
+        total_slots = team_a_slots + team_b_slots
+        effective_forced, team_a_forced_count, team_b_forced_count = self._forced_team_counts()
 
         if team_a_forced_count > team_a_slots:
             raise RouletteError(
@@ -524,8 +550,8 @@ class RouletteEngine:
             for player in selected
             if player in selection_reasons
         }
-        key = compute_matchup_key(result)
-        s.pair_counts[key] = s.pair_counts.get(key, 0) + 1
+        for key in compute_team_pair_keys(result):
+            s.pair_counts[key] = s.pair_counts.get(key, 0) + 1
         s.result = result
         s.round_id = self._new_id()
         s.phase = "spinning"
@@ -551,11 +577,23 @@ class RouletteEngine:
         self.validate_forced_counts(mode)
 
         s = self.state
+        team_a_slots, team_b_slots = get_team_slots(mode)
+        _, team_a_forced_count, team_b_forced_count = self._forced_team_counts()
+        # 全スロットが強制チーム固定で埋まっている場合のみ、やり直しをしない
+        all_slots_fixed = (
+            team_a_forced_count >= team_a_slots and team_b_forced_count >= team_b_slots
+        )
         for attempt in range(self.pair_retry_max + 1):
             selected, spin_order, selection_reasons = self.select_players(mode)
             result = self.build_result(mode, selected)
-            count = s.pair_counts.get(compute_matchup_key(result), 0)
-            # 同じ組み合わせが出るたびに確率 1/(count+1) で採用、最終試行は強制採用
+            if all_slots_fixed:
+                break
+            # 各チームの同チーム組み合わせの出現回数の最大値で判定する。
+            # 確率 1/(count+1) で採用、最終試行は強制採用
+            count = max(
+                (s.pair_counts.get(k, 0) for k in compute_team_pair_keys(result)),
+                default=0,
+            )
             if (
                 count == 0
                 or attempt == self.pair_retry_max
@@ -598,11 +636,7 @@ class RouletteEngine:
         s.miss_counts = miss
         s.participation_counts = counts
 
-        new_pair_counts: Dict[str, int] = {}
-        for rec in remaining:
-            k = compute_matchup_key(rec.result)
-            new_pair_counts[k] = new_pair_counts.get(k, 0) + 1
-        s.pair_counts = new_pair_counts
+        self._recompute_pair_counts()
 
         def alive(names: List[str]) -> List[str]:
             return [p for p in names if p in current]
