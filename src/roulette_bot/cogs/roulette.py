@@ -13,6 +13,7 @@ from discord.ext import commands
 
 from ..checks import can_operate, ensure_allowed_guild, is_operator_only, operator_only
 from ..draw_display import draw_embed, safe_name, selected_mentions
+from ..operator_flow import request_view, transfer_view
 from ..session import GuildSession, JoinResult
 from ..ui import EMBED_COLOR, NO_MENTIONS, list_embeds, mention, reply, truncate
 from ..views import ConfirmView, JoinPanelView, panel_embed
@@ -276,8 +277,58 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
         text = self.m.operator_removed if removed else self.m.operator_not_found
         await reply(interaction, text.format(user=mention(user_id) if user_id.isdigit() else user_id))
 
-    @app_commands.command(name="操作者一覧", description="オーナーと操作者の一覧を表示します (操作者)")
+    @app_commands.command(name="操作者申請", description="操作者になることを申請します。操作者かオーナーが承認すると操作者になります")
+    async def request_operator(self, interaction: discord.Interaction):
+        uid = interaction.user.id
+        if self.bot.is_bot_owner(uid):
+            await reply(interaction, self.m.op_request_owner)
+            return
+        session = await self._session(interaction)
+        if session.is_operator(uid):
+            await reply(interaction, self.m.op_request_already)
+            return
+        async with session.transaction():
+            session.remember_name(uid, interaction.user.display_name)
+        # チャンネルに出して、操作者かオーナーに判断してもらう (誰にもメンションしない)
+        await interaction.response.send_message(
+            self.m.op_request_posted.format(user=mention(uid)),
+            view=request_view(self.bot, uid),
+            allowed_mentions=NO_MENTIONS,
+        )
+
+    @app_commands.command(name="操作者譲渡", description="自分の操作者を、指名した人に引き継ぎます。相手が引き受けると移ります (操作者)")
+    @app_commands.rename(member="メンバー")
+    @app_commands.describe(member="引き継ぐ相手")
     @operator_only()
+    async def transfer_operator(self, interaction: discord.Interaction, member: discord.Member):
+        uid = interaction.user.id
+        session = await self._session(interaction)
+        to = mention(member.id)
+        if not session.is_operator(uid):
+            # ここに来るのは、登録されていないオーナーだけ
+            await reply(interaction, self.m.op_transfer_owner)
+            return
+        if member.id == uid:
+            await reply(interaction, self.m.op_transfer_self)
+            return
+        if member.bot:
+            await reply(interaction, self.m.bots_cannot_join)
+            return
+        if self.bot.is_bot_owner(member.id):
+            await reply(interaction, self.m.operator_is_owner.format(user=to))
+            return
+        if session.is_operator(member.id):
+            await reply(interaction, self.m.operator_already.format(user=to))
+            return
+        # 指名された人だけにメンションを届ける
+        await interaction.response.send_message(
+            self.m.op_transfer_offer.format(to=to, from_=mention(uid)),
+            view=transfer_view(self.bot, uid, member.id),
+            allowed_mentions=discord.AllowedMentions(
+                everyone=False, roles=False, replied_user=False, users=[discord.Object(id=member.id)]),
+        )
+
+    @app_commands.command(name="操作者一覧", description="今 bot を操作できる人 (オーナーと操作者) を表示します")
     async def list_operators(self, interaction: discord.Interaction):
         session = await self._session(interaction)
         owners = sorted(self.bot.owner_ids)

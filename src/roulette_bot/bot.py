@@ -15,6 +15,7 @@ from .cogs.restriction import RestrictionCog
 from .cogs.roulette import RouletteCog
 from .config import Settings
 from .messages import get_messages
+from .operator_flow import OperatorRequestButton, OperatorTransferButton
 from .session import SessionBusy, SessionManager
 from .store import Store
 from .ui import reply
@@ -65,6 +66,7 @@ class RouletteBot(commands.Bot):
         await self.add_cog(RouletteCog(self), guilds=self.guild_objects)
         await self.add_cog(RestrictionCog(self), guilds=self.guild_objects)
         self.add_view(JoinPanelView(self))
+        self.add_dynamic_items(OperatorRequestButton, OperatorTransferButton)
 
         # コマンドは許可したサーバーにだけ登録する。グローバルのコマンドは空にする。
         for guild in self.guild_objects:

@@ -60,6 +60,31 @@ class Messages:
     operators_registered_label = "登録された操作者"
     operators_none = "なし"
 
+    # ── 操作者の申請 ───────────────────────────────────────────────────────────
+    op_request_already = "すでに操作者です。"
+    op_request_owner = "あなたは bot のオーナーなので、申請しなくても操作できます。"
+    op_request_posted = "{user} が操作者になることを申請しています。操作者かオーナーが判断してください。"
+    op_request_approve_button = "承認する"
+    op_request_deny_button = "見送る"
+    op_request_approved = "{user} を操作者にしました (承認: {by})。"
+    op_request_denied = "{user} の申請を見送りました (判断: {by})。"
+
+    # ── 操作者の譲渡 ───────────────────────────────────────────────────────────
+    op_transfer_owner = (
+        "オーナーは譲渡できません。相手を操作者にするときは `/roulette 操作者追加` を使ってください。"
+    )
+    op_transfer_self = "自分には譲渡できません。"
+    op_transfer_offer = (
+        "{to} さん、{from_} さんから操作者の引き継ぎの申し出です。\n"
+        "引き受けると、{from_} さんは操作者から外れます。"
+    )
+    op_transfer_accept_button = "引き受ける"
+    op_transfer_decline_button = "断る"
+    op_transfer_done = "{to} さんが操作者を引き継ぎました。{from_} さんは操作者から外れました。"
+    op_transfer_declined = "{to} さんが引き継ぎを断りました。"
+    op_transfer_not_target = "この申し出に答えられるのは、指名された人だけです。"
+    op_transfer_stale = "{from_} さんはもう操作者ではないため、この申し出は無効になりました。"
+
     # ── 新規開催 ───────────────────────────────────────────────────────────────
     new_session_confirm = (
         "新しい開催を始めますか？\n"
