@@ -1,0 +1,99 @@
+"""bot が出す文面をまとめたファイル。
+
+口調を変えたいときは、Messages を継承したクラスを作り、変えたい文面だけを上書きして
+TONES に登録する。環境変数 BOT_TONE でその名前を指定すると切り替わる。
+
+{名前} の部分は、表示のときに値が入る。
+"""
+
+from __future__ import annotations
+
+
+class Messages:
+    # ── 共通 ───────────────────────────────────────────────────────────────────
+    guild_only = "このコマンドはサーバー内でのみ使えます。"
+    guild_not_allowed = "このサーバーでは使えない設定になっています。"
+    not_operator = "この操作は、操作者だけが行えます。"
+    unexpected_error = "エラーが発生しました。時間をおいてもう一度試してください。"
+    busy = "ほかの操作を処理中です。少し待ってからもう一度試してください。"
+
+    # ── 参加パネル ─────────────────────────────────────────────────────────────
+    panel_title = "抽選の参加受付"
+    panel_description = "下のボタンで、抽選への参加・退出ができます。"
+    panel_count_label = "参加者"
+    panel_count_value = "{count} / {limit} 人"
+    panel_join_button = "参加する"
+    panel_leave_button = "退出する"
+    panel_posted = "参加パネルを出しました。"
+
+    # ── 参加・退出 ─────────────────────────────────────────────────────────────
+    joined = "抽選に参加しました。"
+    already_joined = "すでに参加しています。"
+    full = "参加者が上限 ({limit} 人) に達しているため、参加できません。"
+    left = "抽選から退出しました。"
+    not_joined = "まだ参加していません。"
+    bots_cannot_join = "bot は参加者にできません。"
+
+    # ── 参加者の管理 (操作者) ─────────────────────────────────────────────────
+    participant_added = "{user} を参加者に追加しました。"
+    participant_already = "{user} はすでに参加しています。"
+    participant_removed = "{user} を参加者から外しました。"
+    participant_not_found = "その参加者は見つかりません。"
+    participants_title = "参加者一覧 ({count} 人)"
+    participants_empty = "まだ参加者はいません。"
+
+    # ── 操作者の管理 ───────────────────────────────────────────────────────────
+    operator_added = "{user} を操作者に登録しました。"
+    operator_already = "{user} はすでに操作者です。"
+    operator_removed = "{user} を操作者から外しました。"
+    operator_not_found = "{user} は操作者に登録されていません。"
+    operator_is_owner = "{user} は bot のオーナーなので、登録しなくても操作できます。"
+    operators_title = "操作者一覧"
+    operators_owner_label = "オーナー"
+    operators_registered_label = "登録された操作者"
+    operators_none = "なし"
+
+    # ── 新規開催 ───────────────────────────────────────────────────────────────
+    new_session_confirm = (
+        "新しい開催を始めますか？\n"
+        "参加者・参加回数・ミスカウント・抽選履歴・強制・除外・縛りの履歴が消えます。\n"
+        "操作者・抽選設定・縛りの項目は残ります。この操作は取り消せません。"
+    )
+    new_session_confirm_button = "新しく開催する"
+    new_session_cancel_button = "やめる"
+    new_session_done = "新しい開催を始めました。参加者は空になっています。"
+    new_session_announce = "新しい開催が始まりました。参加し直してください。"
+    new_session_cancelled = "新規開催をやめました。"
+    confirm_timeout = "時間切れのため、操作を取り消しました。"
+    confirm_not_yours = "この確認は、コマンドを実行した人だけが操作できます。"
+
+    # ── コアのエラー文 → 利用者向けの文 ───────────────────────────────────────
+    core_errors = {
+        "not enough eligible participants": "抽選できる参加者が足りません。参加者を増やすか、除外を見直してください。",
+        "single organizer mode supports only standard draws": "この抽選モードは使えません。",
+        "double organizer mode supports only 2-player draws": "この抽選モードは使えません。",
+        "two organizers are required": "この抽選モードは使えません。",
+        "miss_threshold must be at least 1": "ミス閾値は 1 以上にしてください。",
+        "no eligible items": "抽選できる縛りがありません。項目を追加するか、有効にしてください。",
+        "already spinning": "縛りルーレットを抽選中です。",
+        "name is required": "名前を入力してください。",
+        "weight must be between 1 and 5": "重みは 1〜5 で指定してください。",
+    }
+
+    def core_error(self, message: str) -> str:
+        # 日本語のエラー文 (強制人数の超過など) は、そのまま見せる
+        return self.core_errors.get(message, message)
+
+
+TONES: dict[str, type[Messages]] = {
+    "default": Messages,
+}
+
+
+def get_messages(tone: str) -> Messages:
+    try:
+        return TONES[tone]()
+    except KeyError:
+        raise ValueError(
+            f"BOT_TONE={tone!r} は未対応です。使えるのは {', '.join(TONES)} です"
+        ) from None

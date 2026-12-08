@@ -9,7 +9,9 @@
 | パス | 内容 |
 |---|---|
 | `src/roulette_core/` | 抽選と縛りルーレットのロジック。Web や Discord に依存しない |
-| `tests/` | コアのテスト。旧実装との一致を確かめるテストを含む |
+| `src/roulette_bot/` | Discord bot。`python -m roulette_bot` で起動 (設定は `.env.example` を参照) |
+| `src/roulette_bot/messages.py` | bot の文面。口調を変えるときはここを編集する |
+| `tests/` | テスト。旧実装との一致を確かめるテストを含む |
 
 `roulette_core` は roulette-app-v2 の `vtuber-roulette-api` から抽選ロジックを移したものです。選出の優先順位・理由コード・エラー文・乱数の使い方は旧実装と同じです。
 
