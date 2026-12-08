@@ -186,7 +186,10 @@ def test_command_tree_is_valid(tmp_path):
         bot = RouletteBot(Settings(token="x", guild_ids=(123,), data_dir=tmp_path))
         from roulette_bot.cogs.roulette import RouletteCog
 
+        from roulette_bot.cogs.restriction import RestrictionCog
+
         await bot.add_cog(RouletteCog(bot), guilds=bot.guild_objects)
+        await bot.add_cog(RestrictionCog(bot), guilds=bot.guild_objects)
         JoinPanelView(bot)
         cmds = bot.tree.get_commands(guild=bot.guild_objects[0])
         payload = [c.to_dict(bot.tree) for c in cmds]
@@ -195,7 +198,10 @@ def test_command_tree_is_valid(tmp_path):
         return payload
 
     payload = run(main())
-    assert [c["name"] for c in payload] == ["roulette"]
+    assert [c["name"] for c in payload] == ["roulette", "縛り"]
+    assert {o["name"] for o in payload[1]["options"]} == {"抽選", "追加", "削除", "一覧", "除外回数"}
+    for sub in payload[1]["options"]:
+        assert 1 <= len(sub["description"]) <= 100
     subs = {o["name"] for o in payload[0]["options"]}
     assert subs == {"参加", "退出", "参加パネル", "参加者追加", "参加者削除", "参加者一覧",
                     "操作者追加", "操作者削除", "操作者一覧", "新規開催", "抽選",

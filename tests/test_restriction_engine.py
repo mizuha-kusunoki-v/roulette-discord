@@ -73,8 +73,9 @@ def test_spin_records_only_on_presentation_complete():
 def test_spin_and_record():
     e = RestrictionEngine(rng=random.Random(0))
     e.set_items([item("a")])
-    assert e.spin_and_record().id == "a"
-    assert e.spin_and_record().id == "a"
+    assert e.spin_and_record().use_count == 1
+    picked = e.spin_and_record()
+    assert picked.id == "a" and picked.use_count == 2
     assert e.state.history == ["a", "a"] and e.state.items[0].use_count == 2
 
 

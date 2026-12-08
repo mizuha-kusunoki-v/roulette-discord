@@ -11,6 +11,7 @@ from discord.ext import commands
 from roulette_core import RouletteError
 
 from .checks import GuildNotAllowed, NotOperator
+from .cogs.restriction import RestrictionCog
 from .cogs.roulette import RouletteCog
 from .config import Settings
 from .messages import get_messages
@@ -60,6 +61,7 @@ class RouletteBot(commands.Bot):
         log.info("owners: %d", len(self.owner_ids))
 
         await self.add_cog(RouletteCog(self), guilds=self.guild_objects)
+        await self.add_cog(RestrictionCog(self), guilds=self.guild_objects)
         self.add_view(JoinPanelView(self))
 
         # コマンドは許可したサーバーにだけ登録する。グローバルのコマンドは空にする。

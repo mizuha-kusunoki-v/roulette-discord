@@ -139,11 +139,16 @@ class RestrictionEngine:
         return True
 
     def spin_and_record(self, target: str = "") -> RestrictionItem:
-        """抽選し、その場で結果を記録する (演出を挟まない呼び出し向け)。"""
+        """抽選し、その場で結果を記録する (演出を挟まない呼び出し向け)。
+
+        記録後の項目 (use_count が増えたもの) を返す。
+        state.result は抽選時点の写しなので、use_count は記録前の値のまま。
+        """
         round_id = self.spin(target)
         self.presentation_complete(round_id)
-        assert self.state.result is not None
-        return self.state.result
+        result = self.state.result
+        assert result is not None
+        return self.find_item(result.id) or result
 
     # ── 設定 ───────────────────────────────────────────────────────────────────
 

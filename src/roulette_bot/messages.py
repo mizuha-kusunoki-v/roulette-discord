@@ -125,6 +125,26 @@ class Messages:
     history_deleted = "抽選結果を削除し、集計を計算し直しました。"
     history_delete_cancelled = "削除をやめました。"
 
+    # ── 縛りルーレット ─────────────────────────────────────────────────────────
+    restriction_added = "縛り「{name}」を追加しました (重み {weight})。"
+    restriction_duplicate = "縛り「{name}」はすでにあります。"
+    restriction_too_many = "縛りは {limit} 件まで登録できます。"
+    restriction_removed = "縛り「{name}」を削除しました。"
+    restriction_not_found = "その縛りは見つかりません。"
+    restriction_list_title = "縛りの一覧 ({count} 件)"
+    restriction_list_empty = "まだ縛りがありません。`/縛り 追加` で登録してください。"
+    restriction_list_header = "直近 {exclude} 回に出た縛りは、抽選から外します。"
+    restriction_list_header_none = "直近に出た縛りも、抽選から外しません。"
+    restriction_list_entry = "{index}. **{name}** ・ 重み {weight} ・ {count} 回{disabled}"
+    restriction_disabled_mark = " ・ 無効"
+    restriction_exclude_set = "直近 {count} 回に出た縛りを、抽選から外すようにしました。"
+    restriction_exclude_off = "直近に出た縛りも、抽選から外さないようにしました。"
+    restriction_spinning_title = "縛りを抽選中…"
+    restriction_result_title = "縛りが決まりました"
+    restriction_target_label = "対象"
+    restriction_description_label = "内容"
+    restriction_footer = "この開催で {count} 回目"
+
     # ── コアのエラー文 → 利用者向けの文 ───────────────────────────────────────
     core_errors = {
         "not enough eligible participants": "抽選できる参加者が足りません。参加者を増やすか、除外を見直してください。",
