@@ -198,6 +198,7 @@ def test_command_tree_is_valid(tmp_path):
     assert [c["name"] for c in payload] == ["roulette"]
     subs = {o["name"] for o in payload[0]["options"]}
     assert subs == {"参加", "退出", "参加パネル", "参加者追加", "参加者削除", "参加者一覧",
-                    "操作者追加", "操作者削除", "操作者一覧", "新規開催", "抽選"}
+                    "操作者追加", "操作者削除", "操作者一覧", "新規開催", "抽選",
+                    "強制", "強制解除", "除外", "除外解除", "設定", "状態", "履歴", "履歴削除"}
     for sub in payload[0]["options"]:
         assert 1 <= len(sub["description"]) <= 100

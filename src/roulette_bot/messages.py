@@ -83,6 +83,48 @@ class Messages:
         "exception_prev_round": "前回から補充",
     }
 
+    # ── 強制・除外 ─────────────────────────────────────────────────────────────
+    team_a = "チームA"
+    team_b = "チームB"
+    team_none = "指定なし"
+    forced_added = "{user} を次回以降の抽選で必ず選ぶようにしました ({team})。"
+    forced_full = "強制できるのは {limit} 人までです。"
+    forced_removed = "{user} の強制を解除しました。"
+    forced_not_found = "その人は強制されていません。"
+    excluded_added = "{user} を抽選の対象から外しました。"
+    excluded_removed = "{user} の除外を解除しました。"
+    excluded_not_found = "その人は除外されていません。"
+
+    # ── 設定・状態 ─────────────────────────────────────────────────────────────
+    settings_updated = "設定を変更しました。"
+    status_title = "抽選の状態"
+    status_participants = "参加者"
+    status_participants_value = "{count} 人 ・ 抽選 {draws} 回"
+    status_miss_threshold = "ミス閾値"
+    status_miss_threshold_value = "{value} 回連続で落選したら、次は必ず選ぶ"
+    status_auto_force = "自動強制"
+    status_auto_force_value_on = "オン (参加回数が中央値より {gap} 回以上少ない人を優先)"
+    status_auto_force_value_off = "オフ"
+    status_forced = "強制"
+    status_excluded = "除外"
+    status_auto_candidates = "次回の自動強制の候補"
+    status_none = "なし"
+    participant_stats = "参加 {count} 回 ・ 連続落選 {miss} 回"
+
+    # ── 履歴 ───────────────────────────────────────────────────────────────────
+    history_title = "抽選履歴 (新しい順・最大 {limit} 件)"
+    history_empty = "まだ抽選していません。"
+    history_entry = "**第 {number} 回** {time}\n{teams}"
+    history_choice = "第 {number} 回: {teams}"
+    history_delete_confirm = (
+        "次の抽選結果を履歴から削除しますか？\n{entry}\n\n"
+        "削除すると、参加回数・ミスカウント・組み合わせの回数を、残りの履歴から計算し直します。"
+    )
+    history_delete_button = "削除する"
+    history_delete_cancel_button = "やめる"
+    history_deleted = "抽選結果を削除し、集計を計算し直しました。"
+    history_delete_cancelled = "削除をやめました。"
+
     # ── コアのエラー文 → 利用者向けの文 ───────────────────────────────────────
     core_errors = {
         "not enough eligible participants": "抽選できる参加者が足りません。参加者を増やすか、除外を見直してください。",

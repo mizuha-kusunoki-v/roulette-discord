@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime
 from typing import TYPE_CHECKING, List
 
 import discord
@@ -11,7 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..checks import ensure_allowed_guild, operator_only
-from ..draw_display import draw_embed, selected_mentions
+from ..draw_display import draw_embed, safe_name, selected_mentions
 from ..session import GuildSession, JoinResult
 from ..ui import EMBED_COLOR, NO_MENTIONS, list_embeds, mention, reply, truncate
 from ..views import ConfirmView, JoinPanelView, panel_embed
@@ -66,6 +67,69 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
     async def operator_autocomplete(self, interaction: discord.Interaction, current: str):
         session = await self._session(interaction)
         return await self._choices(interaction, current, list(session.operators))
+
+    async def forced_autocomplete(self, interaction: discord.Interaction, current: str):
+        session = await self._session(interaction)
+        return await self._choices(interaction, current, list(session.roulette.state.forced_players))
+
+    async def excluded_autocomplete(self, interaction: discord.Interaction, current: str):
+        session = await self._session(interaction)
+        return await self._choices(interaction, current, list(session.roulette.state.excluded_players))
+
+    async def history_autocomplete(self, interaction: discord.Interaction, current: str):
+        session = await self._session(interaction)
+        history = session.roulette.state.history
+        current = current.strip().lower()
+        choices = []
+        for number in range(len(history), 0, -1):  # 新しい順
+            name = truncate(self._history_choice(session, number), 100)
+            if current and current not in name.lower():
+                continue
+            choices.append(app_commands.Choice(name=name, value=history[number - 1].round_id))
+            if len(choices) >= 25:
+                break
+        return choices
+
+    # ── 表示の部品 ─────────────────────────────────────────────────────────────
+
+    def _team_label(self, team: str) -> str:
+        return {"A": self.m.team_a, "B": self.m.team_b}.get(team, self.m.team_none)
+
+    def _names(self, session: GuildSession, user_ids, *, plain: bool = False) -> str:
+        if not user_ids:
+            return self.m.status_none
+        if plain:
+            return "・".join(session.display_name(u) for u in user_ids)
+        return "・".join(safe_name(session.display_name(u)) for u in user_ids)
+
+    def _history_teams(self, session: GuildSession, number: int, *, plain: bool = False) -> str:
+        record = session.roulette.state.history[number - 1]
+        sep = " vs " if plain else " ／ "
+        return sep.join(
+            (f"{t.label}: " if not plain else "") + self._names(session, t.players, plain=plain)
+            for t in record.result.teams
+        )
+
+    def _history_choice(self, session: GuildSession, number: int) -> str:
+        return self.m.history_choice.format(
+            number=number, teams=self._history_teams(session, number, plain=True)
+        )
+
+    def _history_entry(self, session: GuildSession, number: int) -> str:
+        record = session.roulette.state.history[number - 1]
+        return self.m.history_entry.format(
+            number=number,
+            time=discord.utils.format_dt(datetime.fromisoformat(record.drawn_at), "f"),
+            teams=self._history_teams(session, number),
+        )
+
+    async def _participant_or_reply(
+        self, interaction: discord.Interaction, session: GuildSession, user_id: str
+    ) -> bool:
+        if session.is_participant(user_id):
+            return True
+        await reply(interaction, self.m.participant_not_found)
+        return False
 
     # ── 参加 (誰でも) ──────────────────────────────────────────────────────────
 
@@ -136,7 +200,14 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
     async def list_participants(self, interaction: discord.Interaction):
         session = await self._session(interaction)
         ids = session.participants
-        lines = [f"{i}. {mention(uid)} ({session.display_name(uid)})" for i, uid in enumerate(ids, 1)]
+        st = session.roulette.state
+        lines = [
+            f"{i}. {mention(uid)} ({safe_name(session.display_name(uid))}) — "
+            + self.m.participant_stats.format(
+                count=st.participation_counts.get(uid, 0), miss=st.miss_counts.get(uid, 0)
+            )
+            for i, uid in enumerate(ids, 1)
+        ]
         await reply(
             interaction,
             embeds=list_embeds(
@@ -243,6 +314,205 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
                 await interaction.edit_original_response(embed=embed(set(order)))
             except discord.HTTPException:
                 await interaction.followup.send(embed=embed(set(order)), allowed_mentions=NO_MENTIONS)
+
+    # ── 強制・除外 (操作者) ────────────────────────────────────────────────────
+
+    @app_commands.command(name="強制", description="次の抽選で必ず選ぶ人を指定します (操作者)")
+    @app_commands.rename(user_id="参加者", team="チーム")
+    @app_commands.describe(user_id="必ず選ぶ参加者", team="入れるチーム (省略すると空いている方)")
+    @app_commands.choices(team=[
+        app_commands.Choice(name="チームA", value="A"),
+        app_commands.Choice(name="チームB", value="B"),
+        app_commands.Choice(name="指定なし", value="none"),
+    ])
+    @app_commands.autocomplete(user_id=participant_autocomplete)
+    @operator_only()
+    async def force(self, interaction: discord.Interaction, user_id: str, team: str = "none"):
+        session = await self._session(interaction)
+        if not await self._participant_or_reply(interaction, session, user_id):
+            return
+        engine = session.roulette
+        async with session.transaction():
+            st = engine.state
+            forced = [p for p in st.forced_players if p != user_id] + [user_id]
+            full = len(forced) > engine.forced_players_limit()
+            if not full:
+                teams = {**st.forced_player_teams, user_id: team}
+                # 強制と除外は両立しないので、除外していたら外す
+                engine.set_excluded_players([p for p in st.excluded_players if p != user_id])
+                engine.set_forced_players(forced, teams)
+                # チームの枠を超える指定は、抽選の時ではなく今エラーにする (変更は取り消される)
+                engine.validate_forced_counts(DRAW_MODE)
+        if full:
+            await reply(interaction, self.m.forced_full.format(limit=engine.forced_players_limit()))
+            return
+        await reply(interaction, self.m.forced_added.format(
+            user=mention(user_id), team=self._team_label(team)))
+
+    @app_commands.command(name="強制解除", description="強制の指定を外します (操作者)")
+    @app_commands.rename(user_id="参加者")
+    @app_commands.describe(user_id="強制を外す参加者")
+    @app_commands.autocomplete(user_id=forced_autocomplete)
+    @operator_only()
+    async def unforce(self, interaction: discord.Interaction, user_id: str):
+        session = await self._session(interaction)
+        engine = session.roulette
+        async with session.transaction():
+            st = engine.state
+            found = user_id in st.forced_players
+            if found:
+                engine.set_forced_players(
+                    [p for p in st.forced_players if p != user_id], st.forced_player_teams)
+        await reply(interaction, self.m.forced_removed.format(user=mention(user_id))
+                    if found else self.m.forced_not_found)
+
+    @app_commands.command(name="除外", description="参加者を抽選の対象から外します (操作者)")
+    @app_commands.rename(user_id="参加者")
+    @app_commands.describe(user_id="対象から外す参加者")
+    @app_commands.autocomplete(user_id=participant_autocomplete)
+    @operator_only()
+    async def exclude(self, interaction: discord.Interaction, user_id: str):
+        session = await self._session(interaction)
+        if not await self._participant_or_reply(interaction, session, user_id):
+            return
+        engine = session.roulette
+        async with session.transaction():
+            st = engine.state
+            if user_id in st.forced_players:
+                engine.set_forced_players(
+                    [p for p in st.forced_players if p != user_id], st.forced_player_teams)
+            engine.set_excluded_players([*st.excluded_players, user_id])
+        await reply(interaction, self.m.excluded_added.format(user=mention(user_id)))
+
+    @app_commands.command(name="除外解除", description="除外を解除して、抽選の対象に戻します (操作者)")
+    @app_commands.rename(user_id="参加者")
+    @app_commands.describe(user_id="対象に戻す参加者")
+    @app_commands.autocomplete(user_id=excluded_autocomplete)
+    @operator_only()
+    async def unexclude(self, interaction: discord.Interaction, user_id: str):
+        session = await self._session(interaction)
+        engine = session.roulette
+        async with session.transaction():
+            st = engine.state
+            found = user_id in st.excluded_players
+            if found:
+                engine.set_excluded_players([p for p in st.excluded_players if p != user_id])
+        await reply(interaction, self.m.excluded_removed.format(user=mention(user_id))
+                    if found else self.m.excluded_not_found)
+
+    # ── 設定・状態 (操作者) ────────────────────────────────────────────────────
+
+    @app_commands.command(name="設定", description="ミス閾値と自動強制を変更します。省略すると今の設定を表示します (操作者)")
+    @app_commands.rename(miss_threshold="ミス閾値", auto_force="自動強制")
+    @app_commands.describe(
+        miss_threshold="この回数だけ連続で落選したら、次は必ず選ぶ (1〜20)",
+        auto_force="参加回数が少ない人を優先して選ぶ",
+    )
+    @operator_only()
+    async def draw_settings(
+        self,
+        interaction: discord.Interaction,
+        miss_threshold: app_commands.Range[int, 1, 20] | None = None,
+        auto_force: bool | None = None,
+    ):
+        session = await self._session(interaction)
+        changed = miss_threshold is not None or auto_force is not None
+        if changed:
+            st = session.roulette.state
+            async with session.transaction():
+                session.roulette.set_draw_settings(
+                    st.miss_threshold if miss_threshold is None else miss_threshold,
+                    st.enable_auto_force if auto_force is None else auto_force,
+                )
+        await reply(
+            interaction,
+            self.m.settings_updated if changed else None,
+            embed=self._status_embed(session),
+        )
+
+    @app_commands.command(name="状態", description="設定・強制・除外など、今の抽選の状態を表示します (操作者)")
+    @operator_only()
+    async def status(self, interaction: discord.Interaction):
+        session = await self._session(interaction)
+        await reply(interaction, embed=self._status_embed(session))
+
+    def _status_embed(self, session: GuildSession) -> discord.Embed:
+        m, engine = self.m, session.roulette
+        st = engine.state
+        embed = discord.Embed(title=m.status_title, color=EMBED_COLOR)
+        embed.add_field(
+            name=m.status_participants,
+            value=m.status_participants_value.format(count=len(st.participants), draws=len(st.history)),
+            inline=False,
+        )
+        embed.add_field(
+            name=m.status_miss_threshold,
+            value=m.status_miss_threshold_value.format(value=st.miss_threshold),
+            inline=False,
+        )
+        embed.add_field(
+            name=m.status_auto_force,
+            value=m.status_auto_force_value_on.format(gap=engine.auto_force_median_gap)
+            if st.enable_auto_force else m.status_auto_force_value_off,
+            inline=False,
+        )
+        forced = [
+            f"{safe_name(session.display_name(p))} ({self._team_label(st.forced_player_teams.get(p, 'none'))})"
+            for p in st.forced_players
+        ]
+        embed.add_field(name=m.status_forced, value=truncate("\n".join(forced) or m.status_none, 1024))
+        embed.add_field(name=m.status_excluded,
+                        value=truncate(self._names(session, st.excluded_players), 1024))
+        if st.enable_auto_force:
+            embed.add_field(name=m.status_auto_candidates,
+                            value=truncate(self._names(session, st.auto_forced_players), 1024))
+        return embed
+
+    # ── 履歴 (操作者) ──────────────────────────────────────────────────────────
+
+    HISTORY_SHOW_LIMIT = 20
+
+    @app_commands.command(name="履歴", description="今の開催の抽選履歴を表示します (操作者)")
+    @operator_only()
+    async def history(self, interaction: discord.Interaction):
+        session = await self._session(interaction)
+        total = len(session.roulette.state.history)
+        numbers = range(total, max(0, total - self.HISTORY_SHOW_LIMIT), -1)
+        await reply(interaction, embeds=list_embeds(
+            self.m.history_title.format(limit=self.HISTORY_SHOW_LIMIT),
+            [self._history_entry(session, n) for n in numbers],
+            self.m.history_empty,
+        ))
+
+    @app_commands.command(name="履歴削除", description="抽選結果を1件削除し、集計を計算し直します (操作者)")
+    @app_commands.rename(round_id="抽選結果")
+    @app_commands.describe(round_id="削除する抽選結果")
+    @app_commands.autocomplete(round_id=history_autocomplete)
+    @operator_only()
+    async def delete_history(self, interaction: discord.Interaction, round_id: str):
+        session = await self._session(interaction)
+        ids = [r.round_id for r in session.roulette.state.history]
+        if round_id not in ids:
+            await reply(interaction, self.m.core_error("指定した抽選結果が見つかりません"))
+            return
+        entry = self._history_entry(session, ids.index(round_id) + 1)
+
+        async def confirmed(button_interaction: discord.Interaction) -> None:
+            async with session.transaction():
+                session.ensure_not_busy()
+                session.roulette.delete_history(round_id)
+            await button_interaction.response.edit_message(content=self.m.history_deleted, view=None)
+
+        view = ConfirmView(
+            self.bot,
+            interaction.user.id,
+            confirm_label=self.m.history_delete_button,
+            cancel_label=self.m.history_delete_cancel_button,
+            cancelled_text=self.m.history_delete_cancelled,
+            on_confirm=confirmed,
+        )
+        await reply(interaction, self.m.history_delete_confirm.format(entry=entry), view=view)
+        view.origin = interaction
 
     # ── 開催 (操作者) ──────────────────────────────────────────────────────────
 
