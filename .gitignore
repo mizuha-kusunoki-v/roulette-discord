@@ -1,0 +1,48 @@
+############################
+# 秘密情報 (公開リポジトリなので絶対に載せない)
+############################
+.env
+.env.*
+!.env.example
+
+############################
+# bot のデータ・ログ
+############################
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+############################
+# 参照用に clone した旧リポジトリ
+############################
+/roulette-app-v2/
+
+############################
+# Python
+############################
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+############################
+# OS / Editor
+############################
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+.claude/settings.local.json

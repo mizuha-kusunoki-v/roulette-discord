@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roulette-discord"
+version = "0.1.0"
+description = "チーム対戦メンバー抽選と縛りルーレットの Discord bot"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.5,<3",
+]
+
+[project.optional-dependencies]
+bot = [
+    "discord.py>=2.4,<3",
+    "aiosqlite>=0.20",
+]
+dev = [
+    "pytest>=8",
+    # tests/test_legacy_parity.py で旧実装 (FastAPI 依存) を読み込むため
+    "fastapi>=0.110",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
