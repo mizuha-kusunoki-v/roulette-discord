@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime
 from typing import TYPE_CHECKING, List
 
@@ -148,11 +149,10 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
             for command in group.commands:
                 if not isinstance(command, app_commands.Command):
                     continue
-                path = f"{group.name} {command.name}"
-                # 登録 ID が分かれば、押すと入力欄に入るリンクにする
-                link = f"</{path}:{ids[group.name]}>" if group.name in ids else f"`/{path}`"
                 line = self.m.help_entry.format(
-                    command=link, description=command.description.removesuffix(" (操作者)"))
+                    command=self._command_link(ids, group.name, command.name),
+                    description=command.description.removesuffix(" (操作者)"),
+                )
                 (operator if is_operator_only(command) else everyone).append(line)
 
         lines = [self.m.help_everyone, *everyone, ""]
@@ -161,6 +161,30 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
         else:
             lines.append(self.m.help_operator_hidden)
         await reply(interaction, embeds=list_embeds(self.m.help_title, lines, ""))
+
+    @app_commands.command(name="マニュアル", description="操作方法のマニュアルを表示します")
+    async def show_manual(self, interaction: discord.Interaction):
+        guild_id = ensure_allowed_guild(interaction)
+        ids = self.bot.command_ids.get(guild_id, {})
+        m = self.m
+        embed = discord.Embed(title=m.manual_title, color=EMBED_COLOR)
+        sections = [f"## {m.manual_everyone_title}\n{m.manual_everyone}"]
+        if await can_operate(interaction):
+            sections.append(f"## {m.manual_operator_title}\n{m.manual_operator}")
+        sections.append(m.manual_footer)
+        embed.description = self._link_commands("\n\n".join(sections), ids)
+        await reply(interaction, embed=embed)
+
+    # 文面中の {/グループ サブコマンド} を探す
+    COMMAND_TOKEN = re.compile(r"\{/([^\s{}]+) ([^\s{}]+)\}")
+
+    @staticmethod
+    def _command_link(ids: dict[str, int], group: str, command: str) -> str:
+        """登録 ID が分かれば、押すと入力欄に入るリンクにする。分からなければコード表記。"""
+        return f"</{group} {command}:{ids[group]}>" if group in ids else f"`/{group} {command}`"
+
+    def _link_commands(self, text: str, ids: dict[str, int]) -> str:
+        return self.COMMAND_TOKEN.sub(lambda mt: self._command_link(ids, mt[1], mt[2]), text)
 
     # ── 参加 (誰でも) ──────────────────────────────────────────────────────────
 

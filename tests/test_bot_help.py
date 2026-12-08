@@ -29,7 +29,7 @@ def test_help_for_operator_lists_all_commands(env):
     assert "`/縛り 追加` — 縛りを追加します" in operator_part
     assert "(操作者)" not in text
     # 全コマンドが1回ずつ出る
-    assert text.count("`/roulette ") == 22 and text.count("`/縛り ") == 5
+    assert text.count("`/roulette ") == 23 and text.count("`/縛り ") == 5
 
 
 def test_help_for_member_hides_operator_commands(env):
