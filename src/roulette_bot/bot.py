@@ -40,6 +40,8 @@ class RouletteBot(commands.Bot):
         self.store = Store(settings.data_dir / "roulette.db")
         self.sessions = SessionManager(self.store, participant_limit=settings.participant_limit)
         self.owner_ids: set[int] = set(settings.owner_ids)
+        # サーバー ID → {コマンド名: 登録 ID}。コマンド一覧でクリックできるリンクを作るのに使う
+        self.command_ids: dict[int, dict[str, int]] = {}
         self.tree.on_error = self.on_app_command_error
 
     def is_bot_owner(self, user_id: int) -> bool:
@@ -68,6 +70,7 @@ class RouletteBot(commands.Bot):
         for guild in self.guild_objects:
             try:
                 synced = await self.tree.sync(guild=guild)
+                self.command_ids[guild.id] = {c.name: c.id for c in synced}
                 log.info("synced %d commands to guild %s", len(synced), guild.id)
             except discord.Forbidden:
                 log.warning(

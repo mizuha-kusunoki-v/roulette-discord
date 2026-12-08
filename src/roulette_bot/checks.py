@@ -50,4 +50,10 @@ def operator_only():
         await ensure_operator(interaction)
         return True
 
+    # コマンド一覧で「操作者向け」と判定するための目印
+    predicate.operator_only = True  # type: ignore[attr-defined]
     return app_commands.check(predicate)
+
+
+def is_operator_only(command: app_commands.Command) -> bool:
+    return any(getattr(check, "operator_only", False) for check in command.checks)

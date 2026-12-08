@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from ..checks import ensure_allowed_guild, operator_only
+from ..checks import can_operate, ensure_allowed_guild, is_operator_only, operator_only
 from ..draw_display import draw_embed, safe_name, selected_mentions
 from ..session import GuildSession, JoinResult
 from ..ui import EMBED_COLOR, NO_MENTIONS, list_embeds, mention, reply, truncate
@@ -130,6 +130,36 @@ class RouletteCog(commands.GroupCog, group_name="roulette", group_description="�
             return True
         await reply(interaction, self.m.participant_not_found)
         return False
+
+    # ── コマンド一覧 (誰でも) ──────────────────────────────────────────────────
+
+    @app_commands.command(name="コマンド一覧", description="使えるコマンドの一覧を表示します")
+    async def show_help(self, interaction: discord.Interaction):
+        guild_id = ensure_allowed_guild(interaction)
+        show_operator = await can_operate(interaction)
+        ids = self.bot.command_ids.get(guild_id, {})
+
+        everyone: List[str] = []
+        operator: List[str] = []
+        for group in self.bot.tree.get_commands(guild=discord.Object(id=guild_id)):
+            if not isinstance(group, app_commands.Group):
+                continue
+            for command in group.commands:
+                if not isinstance(command, app_commands.Command):
+                    continue
+                path = f"{group.name} {command.name}"
+                # 登録 ID が分かれば、押すと入力欄に入るリンクにする
+                link = f"</{path}:{ids[group.name]}>" if group.name in ids else f"`/{path}`"
+                line = self.m.help_entry.format(
+                    command=link, description=command.description.removesuffix(" (操作者)"))
+                (operator if is_operator_only(command) else everyone).append(line)
+
+        lines = [self.m.help_everyone, *everyone, ""]
+        if show_operator:
+            lines += [self.m.help_operator, *operator]
+        else:
+            lines.append(self.m.help_operator_hidden)
+        await reply(interaction, embeds=list_embeds(self.m.help_title, lines, ""))
 
     # ── 参加 (誰でも) ──────────────────────────────────────────────────────────
 
